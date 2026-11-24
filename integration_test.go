@@ -73,7 +73,7 @@ func TestClientCompatibility(t *testing.T) {
 			}
 			defer r.Close()
 
-			helper := testenv.NewRCONHelper(r)
+			helper := testenv.NewRCONHelper(r, testenv.MinecraftVersion(inst.Version))
 
 			resp, err := helper.Exec(ctx, `summon armor_stand 0 80 10 {CustomName:'{"text":"TestBot"}'}`)
 			require.NoError(t, err)

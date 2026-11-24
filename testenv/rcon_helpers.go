@@ -7,8 +7,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
+
+// MinecraftVersion identifies the server release used to select command syntax.
+// Callers supply it from server configuration or game-server status discovery.
+type MinecraftVersion string
 
 type RCONHelper interface {
 	RCON
@@ -41,59 +44,24 @@ func (r *RCONResult) Exec(ctx context.Context) (string, error) {
 // rconHelper provides convenience methods on top of a raw RCON interface.
 type rconHelper struct {
 	RCON
-	version string // Minecraft server version for syntax compatibility
+	version MinecraftVersion // Minecraft server version for syntax compatibility
 }
 
-// NewRCONHelper wraps a raw RCON client and auto-detects the server version.
-func NewRCONHelper(r RCON) RCONHelper {
-	h := &rconHelper{RCON: r, version: ""}
-	// Try to auto-detect version from server
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if version := h.detectVersion(ctx); version != "" {
-		h.version = version
-		log.Printf("Auto-detected Minecraft version: %s", version)
-	}
-	return h
-}
-
-// detectVersion queries the server for its version string.
-func (h *rconHelper) detectVersion(ctx context.Context) string {
-	// Query server version using "list" command which returns version info
-	result, err := h.RCON.Exec(ctx, "version")
-	if err != nil {
-		log.Printf("[rconHelper] Failed to detect version: %v", err)
-		return ""
-	}
-
-	// The list command in newer versions includes version info
-	// For reliability, we'll try to parse common version patterns
-	// Extract version from output like "... running Minecraft version 1.21.11"
-	re := regexp.MustCompile(`(?i)(?:version|minecraft\s+)([0-9]+\.[0-9]+\.[0-9]+)`)
-	matches := re.FindStringSubmatch(result)
-	if len(matches) > 1 {
-		return matches[1]
-	}
-
-	// Fallback: try simpler pattern for older versions
-	re2 := regexp.MustCompile(`([0-9]+\.[0-9]+(?:\.[0-9]+)?)`)
-	matches = re2.FindStringSubmatch(result)
-	if len(matches) > 1 {
-		return matches[1]
-	}
-
-	return ""
+// NewRCONHelper wraps a raw RCON client using the supplied server version.
+// Construction does not send any commands to the server.
+func NewRCONHelper(client RCON, version MinecraftVersion) *rconHelper {
+	return &rconHelper{RCON: client, version: version}
 }
 
 // isVersionGreaterOrEqual checks if the helper's version is >= target version.
 // Handles both legacy (1.21.x) and new (YY.x.x) versioning schemes.
-func (h *rconHelper) isVersionGreaterOrEqual(targetVersion string) bool {
+func (h *rconHelper) isVersionGreaterOrEqual(targetVersion MinecraftVersion) bool {
 	if h.version == "" {
 		return false // Unknown version, assume old format
 	}
 
-	parseVersion := func(v string) [3]int {
-		parts := strings.Split(v, ".")
+	parseVersion := func(version MinecraftVersion) [3]int {
+		parts := strings.Split(string(version), ".")
 		var nums [3]int
 		for i := 0; i < len(parts) && i < 3; i++ {
 			fmt.Sscanf(parts[i], "%d", &nums[i])
@@ -156,12 +124,12 @@ func (h *rconHelper) SetWeather(ctx context.Context, weather string) *RCONResult
 func (h *rconHelper) SetGamerule(ctx context.Context, rule, value string) *RCONResult {
 	// Map of old rule names to new names for 1.21.11+
 	newNameMap := map[string]string{
-		"doDaylightCycle":   "minecraft:do_daylight_cycle",
-		"doWeatherCycle":    "minecraft:do_weather_cycle",
-		"doMobSpawning":     "minecraft:spawn_mobs",
-		"doMobLoot":         "minecraft:mob_drops",
-		"mobGriefing":       "minecraft:mob_griefing",
-		"keepInventory":     "minecraft:keep_inventory",
+		"doDaylightCycle": "minecraft:do_daylight_cycle",
+		"doWeatherCycle":  "minecraft:do_weather_cycle",
+		"doMobSpawning":   "minecraft:spawn_mobs",
+		"doMobLoot":       "minecraft:mob_drops",
+		"mobGriefing":     "minecraft:mob_griefing",
+		"keepInventory":   "minecraft:keep_inventory",
 	}
 
 	var ruleNameToUse string

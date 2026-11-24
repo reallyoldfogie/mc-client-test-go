@@ -100,11 +100,11 @@ Everything lives in the `testenv` package (imported as `mcclienttest`'s dependen
      `ExecuteMany(ctx, ...*RCONResult)` to run them in sequence and collect responses keyed by
      command string. `ExecuteMany` returns on the first error and does not roll back prior commands.
      `RCONResult.Exec` runs through `ExecuteWithRetry` (3 attempts, reconnecting on `EOF` errors).
-   - `NewRCONHelper` auto-detects the server's Minecraft version by running `version` over RCON at
-     construction time (best-effort; failure just leaves version detection off). `SetGamerule` uses
-     that detected version to pick pre-/post-1.21.11 gamerule syntax (old camelCase names vs. new
-     `minecraft:snake_case` namespaced names) — if you add new gamerules, extend `newNameMap` rather
-     than assuming one syntax works across versions.
+   - `NewRCONHelper` and `DialRCON` require an explicit `MinecraftVersion` argument; helper
+     construction sends no commands. Use `Instance.Version` or the caller's resolved connection
+     version. `SetGamerule` uses that version to pick pre-/post-1.21.11 gamerule syntax (old
+     camelCase names vs. new `minecraft:snake_case` namespaced names) — if you add new gamerules,
+     extend `newNameMap` rather than assuming one syntax works across versions.
 
 6. **`rcon_block.go`** — `BlockResolver` is a small helper for probing what block occupies a
    coordinate, since Minecraft has no direct "get block type" RCON command: it iterates a candidate

@@ -209,9 +209,14 @@ fmt.Println("Server replied:", reply)
 
 ## RCON Helper Functions
 
-For more convenience, wrap the raw `RCON` with an `RCONHelper`. `NewRCONHelper` also
-best-effort auto-detects the server's Minecraft version (via the `version` command), which
-`SetGamerule` uses to pick the right command syntax (see below).
+For more convenience, wrap the raw `RCON` with an `RCONHelper`. `NewRCONHelper` requires
+the server's version as a `testenv.MinecraftVersion`, which `SetGamerule` uses to pick
+the right command syntax (see below). Use `inst.Version` for managed servers or the
+version already resolved by your connection setup. Construction sends no commands:
+Vanilla/Fabric servers do not provide a portable RCON version command.
+
+`DialRCON(ctx, host, port, password, version)` requires the same typed version when
+connecting directly to an existing server.
 
 Most helper methods (`SetTime`, `SetWeather`, `SetGamerule`, `Teleport`, `TeleportTo`, `Say`,
 `SetBlock`, `SummonEntity`) build the command but **do not execute it immediately** — they return
@@ -219,7 +224,7 @@ an `*RCONResult`. Call `.Exec(ctx)` on it to run the command (with built-in retr
 dropped connections), or batch several together with `ExecuteMany`:
 
 ```go
-helper := testenv.NewRCONHelper(r)
+helper := testenv.NewRCONHelper(r, testenv.MinecraftVersion(inst.Version))
 
 // Run a single command immediately:
 if _, err := helper.SetTime(ctx, "day").Exec(ctx); err != nil {
@@ -248,8 +253,7 @@ Available helper methods:
 - `SetWeather(ctx, weather string)` → `weather <weather>` (e.g., `clear`, `rain`, `thunder`).
 - `SetGamerule(ctx, rule, value string)` → `gamerule <rule> <value>`. Automatically translates
   camelCase rule names (e.g. `doDaylightCycle`) to the namespaced `minecraft:snake_case` syntax
-  required on servers detected as version 1.21.11+; older/undetected versions use the original
-  camelCase names as-is.
+  selected for server versions 1.21.11+; older versions use the original camelCase names as-is.
 - `Teleport(ctx, target string, x, y, z float64)` → `tp <target> x y z`.
 - `TeleportTo(ctx, target, destination string)` → `tp <target> <destination>`.
 - `Say(ctx, msg string)` → `say <msg>`.
@@ -349,7 +353,7 @@ func TestClientCompatibility(t *testing.T) {
             }
             defer r.Close()
 
-            helper := testenv.NewRCONHelper(r)
+            helper := testenv.NewRCONHelper(r, testenv.MinecraftVersion(inst.Version))
             if _, err := helper.SetTime(ctx, "day").Exec(ctx); err != nil {
                 t.Fatalf("SetTime: %v", err)
             }

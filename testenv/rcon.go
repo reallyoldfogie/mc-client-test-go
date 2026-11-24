@@ -63,12 +63,14 @@ type rconClient struct {
 // without spinning up a managed test instance - for callers (e.g.
 // mc-agent's cmd/agent/main.go) that already have a running server and
 // just need an RCONHelper.
-func DialRCON(ctx context.Context, host string, port int, password string) (RCONHelper, error) {
+// The server version is required for version-specific command syntax; RCON
+// does not provide portable version discovery on Vanilla/Fabric servers.
+func DialRCON(ctx context.Context, host string, port int, password string, version MinecraftVersion) (RCONHelper, error) {
 	r, err := newRCONClient(ctx, host, port, password)
 	if err != nil {
 		return nil, err
 	}
-	return NewRCONHelper(r), nil
+	return NewRCONHelper(r, version), nil
 }
 
 // newRCONClient dials RCON and returns an RCON wrapper.
