@@ -46,7 +46,7 @@ func TestSetGameruleUsesSuppliedVersion(t *testing.T) {
 	}{
 		{name: "vanilla_fabric_1_21_5", version: "1.21.5", rule: "doDaylightCycle", expected: "doDaylightCycle"},
 		{name: "before_boundary", version: "1.21.10", rule: "doDaylightCycle", expected: "doDaylightCycle"},
-		{name: "at_boundary", version: "1.21.11", rule: "doDaylightCycle", expected: "minecraft:do_daylight_cycle"},
+		{name: "at_boundary", version: "1.21.11", rule: "doDaylightCycle", expected: "minecraft:advance_time"},
 		{name: "renamed_rule", version: "1.21.11", rule: "doMobSpawning", expected: "minecraft:spawn_mobs"},
 		{name: "snake_case_fallback", version: "1.21.11", rule: "randomTickSpeed", expected: "minecraft:random_tick_speed"},
 		{name: "two_component_version", version: "1.21", rule: "keepInventory", expected: "keepInventory"},
@@ -67,4 +67,37 @@ func TestSetGameruleUsesSuppliedVersion(t *testing.T) {
 			assert.Equal(t, []string{command.Cmd}, client.commands)
 		})
 	}
+}
+
+// The 1.21.11 names below were each confirmed on a live 1.21.11 server;
+// the old snake_case guesses (do_weather_cycle, do_fire_tick, ...) answer
+// "Incorrect argument" there.
+func TestSetGameruleUsesRenamed1_21_11Names(t *testing.T) {
+	testCases := []struct {
+		rule, value, expected string
+	}{
+		{"doWeatherCycle", "false", "gamerule minecraft:advance_weather false"},
+		{"doInsomnia", "false", "gamerule minecraft:spawn_phantoms false"},
+		{"doPatrolSpawning", "false", "gamerule minecraft:spawn_patrols false"},
+		{"doTraderSpawning", "false", "gamerule minecraft:spawn_wandering_traders false"},
+		{"doTileDrops", "true", "gamerule minecraft:block_drops true"},
+		{"commandModificationBlockLimit", "65536", "gamerule minecraft:max_block_modifications 65536"},
+		{"doFireTick", "false", "gamerule minecraft:fire_spread_radius_around_player 0"},
+		{"doFireTick", "true", "gamerule minecraft:fire_spread_radius_around_player 128"},
+		{"disableRaids", "true", "gamerule minecraft:raids false"},
+		{"disableRaids", "false", "gamerule minecraft:raids true"},
+		{"mobGriefing", "false", "gamerule minecraft:mob_griefing false"},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.rule+"="+testCase.value, func(t *testing.T) {
+			helper := testenv.NewRCONHelper(&recordingRCON{}, "1.21.11")
+			assert.Equal(t, testCase.expected, helper.SetGamerule(context.Background(), testCase.rule, testCase.value).Cmd)
+		})
+	}
+}
+
+func TestSetGameruleKeepsOldNamesAndValuesBefore1_21_11(t *testing.T) {
+	helper := testenv.NewRCONHelper(&recordingRCON{}, "1.21.10")
+	assert.Equal(t, "gamerule doFireTick false", helper.SetGamerule(context.Background(), "doFireTick", "false").Cmd)
+	assert.Equal(t, "gamerule disableRaids true", helper.SetGamerule(context.Background(), "disableRaids", "true").Cmd)
 }

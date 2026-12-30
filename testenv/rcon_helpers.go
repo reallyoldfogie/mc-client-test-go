@@ -117,28 +117,71 @@ func (h *rconHelper) SetWeather(ctx context.Context, weather string) *RCONResult
 	return &RCONResult{Cmd: cmd, helper: h}
 }
 
+// renamedGamerules maps pre-1.21.11 camelCase rule names to the 1.21.11
+// names that aren't just the snake_case of the old one. Each was checked
+// against a 1.21.11 server ("gamerule minecraft:<name>" answers "is
+// currently set to"; a wrong name answers "Incorrect argument").
+var renamedGamerules = map[string]string{
+	"announceAdvancements":          "show_advancement_messages",
+	"commandModificationBlockLimit": "max_block_modifications",
+	"disableRaids":                  "raids", // value inverted, see gameruleValue
+	"doDaylightCycle":               "advance_time",
+	"doEntityDrops":                 "entity_drops",
+	"doFireTick":                    "fire_spread_radius_around_player", // now a radius, see gameruleValue
+	"doImmediateRespawn":            "immediate_respawn",
+	"doInsomnia":                    "spawn_phantoms",
+	"doLimitedCrafting":             "limited_crafting",
+	"doMobLoot":                     "mob_drops",
+	"doMobSpawning":                 "spawn_mobs",
+	"doPatrolSpawning":              "spawn_patrols",
+	"doTileDrops":                   "block_drops",
+	"doTraderSpawning":              "spawn_wandering_traders",
+	"doWardenSpawning":              "spawn_wardens",
+	"doWeatherCycle":                "advance_weather",
+	"naturalRegeneration":           "natural_health_regeneration",
+	"spawnRadius":                   "respawn_radius",
+}
+
+// defaultFireSpreadRadius is fire_spread_radius_around_player's vanilla
+// default: fire spreads within 128 blocks of a player.
+const defaultFireSpreadRadius = "128"
+
+// gameruleValue translates an old rule's value for a renamed rule whose
+// meaning changed: disableRaids became raids (true means raids happen),
+// and doFireTick became a radius around players (0 turns fire spread off).
+func gameruleValue(rule, value string) string {
+	switch rule {
+	case "disableRaids":
+		switch value {
+		case "true":
+			return "false"
+		case "false":
+			return "true"
+		}
+	case "doFireTick":
+		switch value {
+		case "true":
+			return defaultFireSpreadRadius
+		case "false":
+			return "0"
+		}
+	}
+	return value
+}
+
 // SetGamerule sets a gamerule to a given value.
 // Automatically handles version-specific syntax:
-// - 1.21.11+: Converts camelCase rule names to minecraft:snake_case
-// - Pre-1.21.11: Uses original camelCase names
+//   - 1.21.11+: uses the minecraft: snake_case name, following 1.21.11's
+//     renames (renamedGamerules) and translating the value where the rule's
+//     meaning changed (gameruleValue)
+//   - Pre-1.21.11: uses the original camelCase name
 func (h *rconHelper) SetGamerule(ctx context.Context, rule, value string) *RCONResult {
-	// Map of old rule names to new names for 1.21.11+
-	newNameMap := map[string]string{
-		"doDaylightCycle": "minecraft:do_daylight_cycle",
-		"doWeatherCycle":  "minecraft:do_weather_cycle",
-		"doMobSpawning":   "minecraft:spawn_mobs",
-		"doMobLoot":       "minecraft:mob_drops",
-		"mobGriefing":     "minecraft:mob_griefing",
-		"keepInventory":   "minecraft:keep_inventory",
-	}
-
 	var ruleNameToUse string
 	if h.isVersionGreaterOrEqual("1.21.11") {
-		// Use new syntax for 1.21.11+
-		if newName, ok := newNameMap[rule]; ok {
-			ruleNameToUse = newName
+		if newName, ok := renamedGamerules[rule]; ok {
+			ruleNameToUse = "minecraft:" + newName
+			value = gameruleValue(rule, value)
 		} else {
-			// For unmapped rules, convert using snake_case
 			ruleNameToUse = fmt.Sprintf("minecraft:%s", ToMinecraftSnakeCase(rule))
 		}
 	} else {
